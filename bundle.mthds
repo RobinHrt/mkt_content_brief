@@ -1,0 +1,184 @@
+domain = "mkt_content_brief"
+description = "Generates a comprehensive, structured content brief from a topic description, target audience profile, SEO keyword data, and brand guidelines. Runs topic research, SEO analysis, and tone calibration in parallel, then compiles a detailed brief."
+main_pipe = "generate_content_brief"
+
+# --- Concepts ---
+
+[concept.TopicResearch]
+description = "Research findings about the topic including key facts, trends, competitive angles, and content opportunities"
+refines = "Text"
+
+[concept.SEOAnalysis]
+description = "SEO keyword opportunity analysis with primary and secondary keywords"
+
+[concept.SEOAnalysis.structure]
+primary_keyword = { type = "text", description = "The main target keyword", required = true }
+search_volume = { type = "text", description = "Estimated monthly search volume" }
+keyword_difficulty = { type = "text", description = "Keyword difficulty rating" }
+secondary_keywords = { type = "text", description = "5-10 secondary keywords to target" }
+content_gaps = { type = "text", description = "Content gaps and opportunities from SERP analysis" }
+
+[concept.ToneDirective]
+description = "Specific tone and voice calibration directives for the content piece derived from brand guidelines"
+refines = "Text"
+
+[concept.AnalysisBundle]
+description = "Combined results from parallel topic research, SEO analysis, and tone calibration"
+
+[concept.AnalysisBundle.structure]
+topic_research = { type = "concept", concept_ref = "mkt_content_brief.TopicResearch", description = "Topic research findings", required = true }
+seo_analysis = { type = "concept", concept_ref = "mkt_content_brief.SEOAnalysis", description = "SEO opportunity analysis", required = true }
+tone_directive = { type = "concept", concept_ref = "mkt_content_brief.ToneDirective", description = "Tone and voice directives", required = true }
+
+[concept.ContentBrief]
+description = "A comprehensive structured content brief for writers"
+
+[concept.ContentBrief.structure]
+working_title = { type = "text", description = "Working title for the content piece", required = true }
+subtitle_options = { type = "text", description = "3 alternative subtitle options" }
+brief_content_type = { choices = ["blog_post", "whitepaper", "case_study", "landing_page", "email", "social_post"], description = "Type of content to produce", required = true }
+target_persona = { type = "text", description = "Target persona name and role", required = true }
+persona_pain_points = { type = "text", description = "Key pain points of the target persona" }
+buyer_journey_stage = { choices = ["awareness", "consideration", "decision"], description = "Stage in the buyer journey", required = true }
+primary_keyword = { type = "text", description = "Primary SEO keyword to target", required = true }
+search_volume = { type = "text", description = "Primary keyword search volume" }
+keyword_difficulty = { type = "text", description = "Primary keyword difficulty" }
+secondary_keywords = { type = "text", description = "5-10 secondary keywords" }
+content_angle = { type = "text", description = "The unique perspective differentiating this piece", required = true }
+outline = { type = "text", description = "H2/H3 outline with key points per section and word count targets", required = true }
+tone_directives = { type = "text", description = "Specific tone and voice directives for this piece" }
+proof_points = { type = "text", description = "Required stats, quotes, and examples to include" }
+internal_linking_targets = { type = "text", description = "Internal pages to link to" }
+external_linking_targets = { type = "text", description = "External sources to reference" }
+primary_cta = { type = "text", description = "Primary call to action", required = true }
+secondary_cta = { type = "text", description = "Secondary call to action" }
+distribution_channels = { type = "text", description = "Planned distribution channels" }
+success_metrics = { type = "text", description = "Target pageviews, time on page, and conversion rate" }
+
+# --- Pipes ---
+
+[pipe.research_topic]
+type = "PipeLLM"
+description = "Research the topic for key facts, trends, and content angles"
+inputs = { topic = "Text", audience_profile = "Text" }
+output = "TopicResearch"
+model = "$writing-factual"
+prompt = """You are a content strategist researching a topic for a content brief.
+
+Topic: @topic
+
+Target Audience: @audience_profile
+
+Research this topic thoroughly and provide:
+1. Key facts and statistics relevant to the topic
+2. Current trends and developments
+3. Competitive angles — what perspectives are already well-covered vs. underexplored
+4. Content opportunities — gaps in existing coverage that we can fill
+5. Questions the target audience is likely asking about this topic
+
+Focus on findings that will help create differentiated, valuable content for the specified audience."""
+
+[pipe.analyze_seo]
+type = "PipeLLM"
+description = "Analyze SEO keyword opportunity from provided keyword data"
+inputs = { seo_data = "Text", topic = "Text" }
+output = "SEOAnalysis"
+model = "$engineering-structured"
+prompt = """You are an SEO analyst evaluating keyword opportunities.
+
+Topic: $topic
+
+SEO Keyword Data:
+@seo_data
+
+Analyze the keyword data and determine:
+- The best primary keyword to target (considering search volume, difficulty, and relevance)
+- Estimated search volume and difficulty
+- 5-10 secondary keywords that support the primary keyword
+- Content gaps: topics or angles that competitors rank for but are underserved
+
+Be specific and data-driven in your analysis."""
+
+[pipe.calibrate_tone]
+type = "PipeLLM"
+description = "Calibrate tone and voice directives from brand guidelines for this content piece"
+inputs = { brand_guidelines = "Text", topic = "Text", audience_profile = "Text" }
+output = "ToneDirective"
+model = "$writing-creative"
+prompt = """You are a brand voice specialist calibrating tone directives for a specific content piece.
+
+Brand Guidelines:
+@brand_guidelines
+
+Topic: $topic
+Target Audience: $audience_profile
+
+Produce specific, actionable tone and voice directives for this content piece:
+1. How the brand voice should manifest for this particular topic and audience
+2. Specific dos and don'ts for word choice and sentence structure
+3. The emotional register (e.g., authoritative, conversational, urgent)
+4. Examples of on-brand phrasing for this topic
+5. Common off-brand patterns to avoid
+
+A writer should know exactly what on-brand sounds like for this piece."""
+
+[pipe.parallel_analysis]
+type = "PipeParallel"
+description = "Run topic research, SEO analysis, and tone calibration in parallel"
+inputs = { topic = "Text", audience_profile = "Text", seo_data = "Text", brand_guidelines = "Text" }
+output = "AnalysisBundle"
+branches = [
+    { pipe = "research_topic", result = "topic_research" },
+    { pipe = "analyze_seo", result = "seo_analysis" },
+    { pipe = "calibrate_tone", result = "tone_directive" },
+]
+add_each_output = true
+combined_output = "AnalysisBundle"
+
+[pipe.compile_content_brief]
+type = "PipeLLM"
+description = "Compile a comprehensive content brief from parallel analysis results"
+inputs = { analysis = "AnalysisBundle", topic = "Text", audience_profile = "Text" }
+output = "ContentBrief"
+model = "$engineering-structured"
+prompt = """You are a senior content strategist compiling a comprehensive content brief.
+
+Topic: $topic
+Target Audience: $audience_profile
+
+Topic Research:
+@analysis.topic_research
+
+SEO Analysis:
+@analysis.seo_analysis
+
+Tone Directives:
+@analysis.tone_directive
+
+Compile a detailed content brief that synthesizes all of the above. Include:
+- A compelling working title and 3 subtitle alternatives
+- Content type recommendation (blog_post, whitepaper, case_study, landing_page, email, or social_post)
+- Target persona with their role and key pain points
+- Buyer journey stage (awareness, consideration, or decision)
+- Primary keyword with search volume and difficulty
+- 5-10 secondary keywords
+- A unique content angle that differentiates this piece
+- Detailed H2/H3 outline with key points per section and word count targets
+- Tone and voice directives specific to this piece
+- Required proof points (stats, quotes, examples)
+- Internal and external linking targets
+- Primary and secondary CTAs
+- Distribution channels
+- Success metrics (target pageviews, time on page, conversion rate)
+
+The brief must be comprehensive enough that a writer can produce content without coming back with questions."""
+
+[pipe.generate_content_brief]
+type = "PipeSequence"
+description = "Generate a structured content brief by running parallel analysis then compiling results"
+inputs = { topic = "Text", audience_profile = "Text", seo_data = "Text", brand_guidelines = "Text" }
+output = "ContentBrief"
+steps = [
+    { pipe = "parallel_analysis", result = "analysis" },
+    { pipe = "compile_content_brief", result = "content_brief" },
+]

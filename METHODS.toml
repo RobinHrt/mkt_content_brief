@@ -1,0 +1,11 @@
+[package]
+name = "content_brief"
+address = "github.com/RobinHrt/mkt_content_brief"
+version = "1.0.0"
+description = "Content Brief Generator: parallel topic research, SEO analysis, and tone calibration"
+license = "MIT"
+mthds_version = ">=1.0.0"
+main_pipe = "generate_content_brief"
+
+[exports.mkt_content_brief]
+pipes = ["generate_content_brief", "research_topic", "analyze_seo", "calibrate_tone", "parallel_analysis", "compile_content_brief"]
